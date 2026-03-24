@@ -1,0 +1,87 @@
+*remapper.txt*  Quick keybinding remapper for Neovim
+
+==============================================================================
+CONTENTS                                                    *remapper-contents*
+
+  1. Introduction .......................... |remapper-introduction|
+  2. Setup ................................ |remapper-setup|
+  3. Usage ................................ |remapper-usage|
+  4. Configuration ........................ |remapper-configuration|
+  5. Key Bindings ......................... |remapper-keybindings|
+
+==============================================================================
+1. INTRODUCTION                                         *remapper-introduction*
+
+Remapper is a Neovim plugin that provides a floating buffer UI for discovering
+and remapping keybindings defined in your Lua config files.
+
+Supported keybinding patterns:
+- `vim.keymap.set()`
+- `vim.api.nvim_set_keymap()` / `nvim_buf_set_keymap()`
+- which-key spec tables
+- lazy.nvim keys tables
+
+==============================================================================
+2. SETUP                                                      *remapper-setup*
+
+Using lazy.nvim: >lua
+  {
+    "username/neovim-remapper",
+    keys = {
+      { "<leader>rk", function() require("remapper").open() end,
+        desc = "Remap keybindings" },
+    },
+    opts = {},
+  }
+<
+
+Manual setup: >lua
+  require("remapper").setup({})
+  vim.keymap.set("n", "<leader>rk", function()
+    require("remapper").open()
+  end, { desc = "Remap keybindings" })
+<
+
+==============================================================================
+3. USAGE                                                      *remapper-usage*
+
+Open the remapper with `:Remapper` or your configured keybinding.
+
+The floating window opens in insert mode — start typing to filter keybindings.
+Press <Esc> to switch to normal mode for navigation.
+
+To remap a binding:
+1. Navigate to the binding with j/k
+2. Press <CR>
+3. Type the new key sequence in the prompt
+4. Confirm (or cancel with empty input)
+
+==============================================================================
+4. CONFIGURATION                                      *remapper-configuration*
+
+>lua
+  require("remapper").setup({
+    width = 0.8,            -- float width (0-1 = fraction of editor)
+    height = 0.6,           -- float height (0-1 = fraction of editor)
+    border = "rounded",     -- "rounded", "single", "double", "shadow", "none"
+    filter_on_open = true,  -- start in insert mode (filter bar focused)
+  })
+<
+
+==============================================================================
+5. KEY BINDINGS                                        *remapper-keybindings*
+
+Insert mode (filter bar):~
+  Any character        Append to filter
+  <BS>                 Delete last filter character
+  <Esc>                Switch to normal mode
+
+Normal mode:~
+  j / k                Navigate binding list
+  <CR>                 Remap selected binding (or enter insert on filter bar)
+  I                    Enter insert mode (when on filter bar)
+  <Tab>                Show binding details
+  u                    Undo last remap
+  <Esc>                Close the floating buffer
+
+vim:tw=78:ts=8:ft=help:norl:
