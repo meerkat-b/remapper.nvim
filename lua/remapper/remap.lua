@@ -28,6 +28,10 @@ function M.apply(binding, new_key)
     file = binding.file,
     line = target_line,
     original_line_text = original_line,
+    mode = binding.mode,
+    old_key = old_key,
+    new_key = new_key,
+    action = binding.action,
   })
 
   lines[target_line] = new_line
@@ -36,6 +40,10 @@ function M.apply(binding, new_key)
   if not f then return false end
   f:write(table.concat(lines, "\n") .. "\n")
   f:close()
+
+  -- Apply the remap live so it takes effect immediately
+  pcall(vim.keymap.del, binding.mode, old_key)
+  pcall(vim.keymap.set, binding.mode, new_key, binding.action or "", { desc = binding.desc })
 
   return true
 end
@@ -59,6 +67,14 @@ function M.undo()
   if not f then return false end
   f:write(table.concat(lines, "\n") .. "\n")
   f:close()
+
+  -- Revert the live keymap
+  if entry.mode and entry.new_key then
+    pcall(vim.keymap.del, entry.mode, entry.new_key)
+    if entry.old_key and entry.action then
+      pcall(vim.keymap.set, entry.mode, entry.old_key, entry.action, {})
+    end
+  end
 
   return true
 end
