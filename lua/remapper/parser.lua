@@ -109,6 +109,165 @@ local nvim_set_keymap_query_str = [[
 ) @call
 ]]
 
+--- Check if a string looks like a key sequence (starts with < or is 1-2 chars)
+--- @param s string
+--- @return boolean
+local function is_key_sequence(s)
+  if not s or s == "" then return false end
+  if s:sub(1, 1) == "<" then return true end
+  if #s <= 2 then return true end
+  return false
+end
+
+--- Check if a node is nested under a "keys" field by walking the parent chain
+--- @param node TSNode
+--- @param source string
+--- @return boolean
+local function is_under_keys_field(node, source)
+  local cur = node:parent()
+  while cur do
+    if cur:type() == "field" then
+      local name_nodes = cur:field("name")
+      if #name_nodes > 0 then
+        local name = node_text(source, name_nodes[1])
+        if name == "keys" then return true end
+      end
+    end
+    cur = cur:parent()
+  end
+  return false
+end
+
+--- Extract named field value from a table_constructor by field name
+--- @param source string
+--- @param tc_node TSNode table_constructor node
+--- @param field_name string the key name to look for
+--- @return TSNode|nil the value node
+local function get_named_field(source, tc_node, field_name)
+  for child in tc_node:iter_children() do
+    if child:type() == "field" then
+      local name_nodes = child:field("name")
+      if #name_nodes > 0 then
+        local name = node_text(source, name_nodes[1])
+        if name == field_name then
+          return child:field("value")[1]
+        end
+      end
+    end
+  end
+  return nil
+end
+
+--- Check if a table_constructor has a named field with the given name
+--- @param source string
+--- @param tc_node TSNode table_constructor node
+--- @param field_name string
+--- @return boolean
+local function has_named_field(source, tc_node, field_name)
+  return get_named_field(source, tc_node, field_name) ~= nil
+end
+
+--- Get all positional (unnamed) field values from a table_constructor
+--- @param source string
+--- @param tc_node TSNode
+--- @return TSNode[] list of value nodes
+local function get_positional_fields(source, tc_node)
+  local result = {}
+  for child in tc_node:iter_children() do
+    if child:type() == "field" then
+      local name_nodes = child:field("name")
+      if #name_nodes == 0 then
+        -- Positional field: extract value
+        local val = child:field("value")[1]
+        if val then
+          table.insert(result, val)
+        end
+      end
+    end
+  end
+  return result
+end
+
+--- Parse which-key and lazy.nvim key table bindings from the AST
+--- @param source string the full file content
+--- @param root TSNode root of the syntax tree
+--- @param filepath string the file path
+--- @return table[] list of binding objects
+local function parse_key_tables(source, root, filepath)
+  local bindings = {}
+
+  -- Recursively collect all table_constructor nodes
+  local function collect_tables(node, tables)
+    if node:type() == "table_constructor" then
+      table.insert(tables, node)
+    end
+    for child in node:iter_children() do
+      collect_tables(child, tables)
+    end
+  end
+
+  local all_tables = {}
+  collect_tables(root, all_tables)
+
+  for _, tc in ipairs(all_tables) do
+    -- Get positional fields
+    local positional = get_positional_fields(source, tc)
+    if #positional == 0 then goto continue_kt end
+
+    -- First positional must be a string that looks like a key sequence
+    local first = positional[1]
+    if first:type() ~= "string" then goto continue_kt end
+    local key = string_value(source, first)
+    if not is_key_sequence(key) then goto continue_kt end
+
+    -- Must have a desc field to confirm it's a keybinding
+    local desc_node = get_named_field(source, tc, "desc")
+    if not desc_node then goto continue_kt end
+    local desc = string_value(source, desc_node)
+
+    -- Skip group-only entries (has "group" field but no action/second positional)
+    if has_named_field(source, tc, "group") then goto continue_kt end
+
+    -- Determine action: second positional field (string or function), if present
+    local action = ""
+    if #positional >= 2 then
+      action = extract_action(source, positional[2])
+    end
+
+    -- Determine type based on whether we're under a "keys" field
+    local binding_type = is_under_keys_field(tc, source) and "lazy-keys" or "which-key"
+
+    -- Extract mode(s)
+    local mode_node = get_named_field(source, tc, "mode")
+    local modes
+    if mode_node then
+      modes = extract_modes(source, mode_node)
+    else
+      modes = { "n" }
+    end
+
+    local row, _ = first:range()
+    local _, key_col = first:range()
+
+    for _, mode in ipairs(modes) do
+      table.insert(bindings, {
+        key = key,
+        mode = mode,
+        desc = desc,
+        action = action,
+        file = filepath,
+        line = row + 1,
+        col = key_col,
+        type = binding_type,
+      })
+    end
+
+    ::continue_kt::
+  end
+
+  return bindings
+end
+
 --- Parse a single file for keybindings
 --- @param filepath string absolute or relative path
 --- @return table[] list of binding objects
@@ -225,6 +384,10 @@ function M.parse_file(filepath)
 
     ::continue_nsk::
   end
+
+  -- Parse which-key and lazy.nvim key table bindings
+  local kt_bindings = parse_key_tables(source, root, filepath)
+  vim.list_extend(bindings, kt_bindings)
 
   return bindings
 end

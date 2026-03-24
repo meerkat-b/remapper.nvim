@@ -69,4 +69,41 @@ describe("parser", function()
       assert.equals("<C-s>", bindings[3].key)
     end)
   end)
+
+  describe("which-key", function()
+    it("extracts which-key spec bindings", function()
+      local filepath = "tests/fixtures/whichkey.lua"
+      local bindings = parser.parse_file(filepath)
+
+      -- group-only entries ({ "<leader>f", group = "find" }) are skipped — no action and no desc
+      -- 3 actionable bindings
+      assert.equals(3, #bindings)
+      assert.equals("<leader>ff", bindings[1].key)
+      assert.equals("Find files", bindings[1].desc)
+      assert.equals("which-key", bindings[1].type)
+
+      assert.equals("<leader>fb", bindings[3].key)
+      assert.equals("n", bindings[3].mode)
+    end)
+  end)
+
+  describe("lazy.nvim keys", function()
+    it("extracts lazy.nvim keys table bindings", function()
+      local filepath = "tests/fixtures/lazy_keys.lua"
+      local bindings = parser.parse_file(filepath)
+
+      -- 2 from telescope + 3 from flash (multi-mode {n,x,o})
+      assert.equals(5, #bindings)
+      assert.equals("<leader>ff", bindings[1].key)
+      assert.equals("lazy-keys", bindings[1].type)
+
+      -- Flash multi-mode expansion
+      assert.equals("s", bindings[3].key)
+      assert.equals("n", bindings[3].mode)
+      assert.equals("s", bindings[4].key)
+      assert.equals("x", bindings[4].mode)
+      assert.equals("s", bindings[5].key)
+      assert.equals("o", bindings[5].mode)
+    end)
+  end)
 end)
