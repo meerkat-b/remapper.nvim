@@ -106,4 +106,70 @@ describe("parser", function()
       assert.equals("o", bindings[5].mode)
     end)
   end)
+
+  describe("multiline", function()
+    it("handles multiline keymap.set calls", function()
+      local filepath = "tests/fixtures/multiline.lua"
+      local bindings = parser.parse_file(filepath)
+
+      assert.equals(2, #bindings)
+
+      assert.equals("n", bindings[1].mode)
+      assert.equals("<leader>tt", bindings[1].key)
+      assert.equals("Open Telescope", bindings[1].desc)
+      assert.equals("keymap.set", bindings[1].type)
+
+      assert.equals("n", bindings[2].mode)
+      assert.equals("<leader>xx", bindings[2].key)
+      assert.equals("Close buffer", bindings[2].desc)
+    end)
+  end)
+
+  describe("mixed patterns", function()
+    it("extracts bindings from multiple pattern types in one file", function()
+      local filepath = "tests/fixtures/mixed.lua"
+      local bindings = parser.parse_file(filepath)
+
+      -- Should find keymap.set + nvim_set_keymap, but NOT the config table
+      assert.equals(2, #bindings)
+
+      assert.equals("<leader>a", bindings[1].key)
+      assert.equals("keymap.set", bindings[1].type)
+      assert.equals("Dashboard", bindings[1].desc)
+
+      assert.equals("<leader>b", bindings[2].key)
+      assert.equals("nvim_set_keymap", bindings[2].type)
+      assert.equals("Buffers", bindings[2].desc)
+    end)
+  end)
+
+  describe("edge cases", function()
+    it("returns empty table for empty file", function()
+      local bindings = parser.parse_file("tests/fixtures/empty.lua")
+      assert.equals(0, #bindings)
+    end)
+
+    it("returns empty table for nonexistent file", function()
+      local bindings = parser.parse_file("tests/fixtures/does_not_exist.lua")
+      assert.equals(0, #bindings)
+    end)
+  end)
+
+  describe("scan", function()
+    it("recursively finds bindings in a directory", function()
+      local bindings = parser.scan("tests/fixtures")
+
+      -- Should find bindings across all fixture files
+      assert.is_true(#bindings > 0)
+
+      -- Verify bindings come from multiple files
+      local files = {}
+      for _, b in ipairs(bindings) do
+        files[b.file] = true
+      end
+      local file_count = 0
+      for _ in pairs(files) do file_count = file_count + 1 end
+      assert.is_true(file_count > 1)
+    end)
+  end)
 end)

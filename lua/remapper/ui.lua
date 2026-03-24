@@ -53,6 +53,9 @@ local function fuzzy_match(str, pattern)
   return false
 end
 
+-- Expose for testing
+M._fuzzy_match = fuzzy_match
+
 --- Apply filter to bindings
 local function apply_filter()
   if state.filter_text == "" then

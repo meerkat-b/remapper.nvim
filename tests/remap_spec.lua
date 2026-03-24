@@ -107,4 +107,70 @@ describe("remap", function()
   it("returns false when undo stack is empty", function()
     assert.is_false(remap.undo())
   end)
+
+  it("handles single-quoted keybindings", function()
+    -- Rewrite the test file with single-quoted keys
+    local f = io.open(test_file, "w")
+    f:write("vim.keymap.set('n', '<leader>ff', '<cmd>Telescope find_files<cr>', { desc = 'Find files' })\n")
+    f:close()
+
+    local binding = { key = "<leader>ff", mode = "n", file = test_file, line = 1, col = 20, type = "keymap.set" }
+    local ok = remap.apply(binding, "<leader>sf")
+    assert.is_true(ok)
+
+    f = io.open(test_file, "r")
+    local content = f:read("*a")
+    f:close()
+    assert.truthy(content:find("<leader>sf"))
+    assert.falsy(content:find("<leader>ff"))
+  end)
+
+  it("returns false when key not found on line", function()
+    local binding = { key = "<leader>zz", mode = "n", file = test_file, line = 1, col = 24, type = "keymap.set" }
+    local ok = remap.apply(binding, "<leader>aa")
+    assert.is_false(ok)
+  end)
+
+  it("returns false for nonexistent file", function()
+    local binding = { key = "<leader>ff", mode = "n", file = "/tmp/does_not_exist_remapper.lua", line = 1, col = 24, type = "keymap.set" }
+    local ok = remap.apply(binding, "<leader>aa")
+    assert.is_false(ok)
+  end)
+
+  it("returns false for out-of-range line number", function()
+    local binding = { key = "<leader>ff", mode = "n", file = test_file, line = 999, col = 24, type = "keymap.set" }
+    local ok = remap.apply(binding, "<leader>aa")
+    assert.is_false(ok)
+  end)
+
+  it("preserves all other lines after multiple remaps", function()
+    local binding1 = { key = "<leader>ff", mode = "n", file = test_file, line = 1, col = 24, type = "keymap.set" }
+    local binding2 = { key = "<leader>fg", mode = "n", file = test_file, line = 2, col = 24, type = "keymap.set" }
+
+    remap.apply(binding1, "<leader>aa")
+    -- Re-read to get fresh binding2 since line content changed
+    remap.apply(binding2, "<leader>bb")
+
+    local f = io.open(test_file, "r")
+    local lines = {}
+    for line in f:lines() do table.insert(lines, line) end
+    f:close()
+
+    -- Both lines should have their new keys
+    assert.truthy(lines[1]:find("<leader>aa"))
+    assert.truthy(lines[2]:find("<leader>bb"))
+    -- And nothing else should be mangled
+    assert.truthy(lines[1]:find("Telescope find_files"))
+    assert.truthy(lines[2]:find("Telescope live_grep"))
+  end)
+
+  it("tracks undo depth correctly", function()
+    local binding = { key = "<leader>ff", mode = "n", file = test_file, line = 1, col = 24, type = "keymap.set" }
+
+    assert.equals(0, remap.undo_depth())
+    remap.apply(binding, "<leader>aa")
+    assert.equals(1, remap.undo_depth())
+    remap.undo()
+    assert.equals(0, remap.undo_depth())
+  end)
 end)
