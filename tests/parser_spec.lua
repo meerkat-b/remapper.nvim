@@ -32,4 +32,41 @@ describe("parser", function()
       assert.equals("keymap.set", bindings[5].type)
     end)
   end)
+
+  describe("nvim_set_keymap", function()
+    it("extracts nvim_set_keymap bindings", function()
+      local filepath = "tests/fixtures/nvim_set_keymap.lua"
+      local bindings = parser.parse_file(filepath)
+
+      assert.equals(3, #bindings)
+      assert.equals("n", bindings[1].mode)
+      assert.equals("<C-h>", bindings[1].key)
+      assert.equals("nvim_set_keymap", bindings[1].type)
+
+      assert.equals("Move right", bindings[2].desc)
+      assert.equals("nvim_buf_set_keymap", bindings[3].type)
+    end)
+  end)
+
+  describe("multi-mode", function()
+    it("expands multi-mode bindings into separate entries", function()
+      local filepath = "tests/fixtures/multimode.lua"
+      local bindings = parser.parse_file(filepath)
+
+      -- {"n","v"} -> 2 entries + {"n","i","v"} -> 3 entries = 5 total
+      assert.equals(5, #bindings)
+
+      -- First call expands to n and v
+      assert.equals("n", bindings[1].mode)
+      assert.equals("<leader>y", bindings[1].key)
+      assert.equals("v", bindings[2].mode)
+      assert.equals("<leader>y", bindings[2].key)
+
+      -- Second call expands to n, i, v
+      assert.equals("n", bindings[3].mode)
+      assert.equals("i", bindings[4].mode)
+      assert.equals("v", bindings[5].mode)
+      assert.equals("<C-s>", bindings[3].key)
+    end)
+  end)
 end)

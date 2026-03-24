@@ -69,7 +69,15 @@ local function extract_modes(source, node)
     local modes = {}
     for child in node:iter_children() do
       if child:type() == "string" then
+        -- Direct string child (uncommon but handle it)
         table.insert(modes, string_value(source, child))
+      elseif child:type() == "field" then
+        -- Sequence table entries like {"n","v"} produce field nodes
+        -- whose value child is a string node
+        local val = child:field("value")[1]
+        if val and val:type() == "string" then
+          table.insert(modes, string_value(source, val))
+        end
       end
     end
     return modes
@@ -88,6 +96,18 @@ local function extract_action(source, node)
   -- For function expressions or other types, return the raw text
   return node_text(source, node)
 end
+
+-- Treesitter query for vim.api.nvim_set_keymap() and vim.api.nvim_buf_set_keymap() calls
+local nvim_set_keymap_query_str = [[
+(function_call
+  name: (dot_index_expression
+    table: (dot_index_expression
+      table: (identifier) @_vim (#eq? @_vim "vim")
+      field: (identifier) @_api (#eq? @_api "api"))
+    field: (identifier) @_func (#match? @_func "^nvim_.*set_keymap$"))
+  arguments: (arguments) @args
+) @call
+]]
 
 --- Parse a single file for keybindings
 --- @param filepath string absolute or relative path
@@ -154,6 +174,56 @@ function M.parse_file(filepath)
     end
 
     ::continue::
+  end
+
+  -- Parse vim.api.nvim_set_keymap and vim.api.nvim_buf_set_keymap calls
+  local ok_nsk_query, nsk_query = pcall(vim.treesitter.query.parse, lang, nvim_set_keymap_query_str)
+  if not ok_nsk_query then return bindings end
+
+  for _, match, _ in nsk_query:iter_matches(root, source) do
+    local args_node
+    local func_name
+    for id, nodes in pairs(match) do
+      local name = nsk_query.captures[id]
+      local node = type(nodes) == "table" and nodes[1] or nodes
+      if name == "args" then args_node = node end
+      if name == "_func" then func_name = node_text(source, node) end
+    end
+
+    if args_node and func_name then
+      local child_count = args_node:named_child_count()
+      local is_buf = func_name == "nvim_buf_set_keymap"
+      -- nvim_buf_set_keymap(bufnr, mode, key, action, opts) -> offset=1
+      -- nvim_set_keymap(mode, key, action, opts) -> offset=0
+      local offset = is_buf and 1 or 0
+      local min_args = 3 + offset -- need at least mode, key, action
+      if child_count < min_args then goto continue_nsk end
+
+      local mode_node = args_node:named_child(0 + offset)
+      local key_node = args_node:named_child(1 + offset)
+      local action_node = args_node:named_child(2 + offset)
+      local opts_node = child_count >= (4 + offset) and args_node:named_child(3 + offset) or nil
+
+      local mode = string_value(source, mode_node)
+      local key = string_value(source, key_node)
+      local action = extract_action(source, action_node)
+      local desc = opts_node and extract_desc(source, opts_node) or nil
+      local row, _ = mode_node:range()
+      local _, key_col = key_node:range()
+
+      table.insert(bindings, {
+        key = key,
+        mode = mode,
+        desc = desc,
+        action = action,
+        file = filepath,
+        line = row + 1,
+        col = key_col,
+        type = func_name,
+      })
+    end
+
+    ::continue_nsk::
   end
 
   return bindings
