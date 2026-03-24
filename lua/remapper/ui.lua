@@ -157,6 +157,18 @@ local function render()
   for _, hl in ipairs(highlights) do
     vim.api.nvim_buf_add_highlight(state.buf, ns, hl.hl, hl.line, hl.col, hl.end_col)
   end
+
+  -- Move cursor to selected row so the viewport scrolls to keep it visible
+  if state.win and vim.api.nvim_win_is_valid(state.win) then
+    local target_line
+    if state.cursor_row == 0 then
+      target_line = 1 -- filter bar
+    else
+      target_line = state.cursor_row + 3 -- offset: filter + header + separator
+    end
+    target_line = math.min(target_line, #lines)
+    vim.api.nvim_win_set_cursor(state.win, { target_line, 0 })
+  end
 end
 
 --- Handle a remap action on the selected binding
@@ -371,6 +383,26 @@ function M.open()
   -- Set up keymaps and render
   setup_keymaps()
   render()
+
+  -- Resize handler: reposition and resize window when terminal changes
+  vim.api.nvim_create_autocmd("VimResized", {
+    buffer = state.buf,
+    callback = function()
+      if not state.win or not vim.api.nvim_win_is_valid(state.win) then return end
+      local new_width = math.floor(vim.o.columns * config.values.width)
+      local new_height = math.floor(vim.o.lines * config.values.height)
+      local new_row = math.floor((vim.o.lines - new_height) / 2)
+      local new_col = math.floor((vim.o.columns - new_width) / 2)
+      vim.api.nvim_win_set_config(state.win, {
+        relative = "editor",
+        width = new_width,
+        height = new_height,
+        row = new_row,
+        col = new_col,
+      })
+      render()
+    end,
+  })
 
   -- Clean up on buffer close
   vim.api.nvim_create_autocmd("BufWipeout", {
