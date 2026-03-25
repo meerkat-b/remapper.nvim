@@ -114,7 +114,8 @@ local function render()
   table.insert(highlights, { line = 0, col = 0, end_col = #filter_prefix, hl = "RemapperFilter" })
 
   -- Line 2: Column headers
-  local header = string.format(" %-5s %-20s %-" .. math.max(1, width - 60) .. "s %30s", "MODE", "KEY", "DESCRIPTION", "SOURCE")
+  local desc_header_width = math.max(1, width - 60)
+  local header = string.format(" %-5s %-20s %-" .. desc_header_width .. "s %30s", "MODE", "KEY", "DESCRIPTION", "SOURCE")
   table.insert(lines, header)
   table.insert(highlights, { line = 1, col = 0, end_col = #header, hl = "RemapperHeader" })
 
