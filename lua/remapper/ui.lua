@@ -82,8 +82,8 @@ local function format_row(binding, width)
   local source = binding.file and vim.fn.fnamemodify(binding.file, ":~:.") or ""
   source = source .. ":" .. (binding.line or "?")
   local source_width = 30
-  local desc_width = width - #mode_col - 20 - source_width - 4
-  local desc_col = string.format("%-" .. math.max(1, desc_width) .. "s", (binding.desc or ""))
+  local desc_width = math.floor(math.min(99, math.max(1, width - #mode_col - 20 - source_width - 4)))
+  local desc_col = string.format("%-" .. desc_width .. "s", (binding.desc or ""))
   if #desc_col > desc_width then
     desc_col = desc_col:sub(1, desc_width - 1) .. "…"
   end
@@ -114,8 +114,8 @@ local function render()
   table.insert(highlights, { line = 0, col = 0, end_col = #filter_prefix, hl = "RemapperFilter" })
 
   -- Line 2: Column headers
-  local desc_header_width = math.max(1, width - 60)
-  local header = string.format(" %-5s %-20s %-" .. desc_header_width .. "s %30s", "MODE", "KEY", "DESCRIPTION", "SOURCE")
+  local desc_header_width = math.floor(math.max(1, math.min(99, width - 60)))
+  local header = " MODE  KEY                  " .. string.format("%-" .. desc_header_width .. "s", "DESCRIPTION") .. string.format("%30s", "SOURCE")
   table.insert(lines, header)
   table.insert(highlights, { line = 1, col = 0, end_col = #header, hl = "RemapperHeader" })
 
