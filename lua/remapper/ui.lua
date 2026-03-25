@@ -94,6 +94,9 @@ local function format_row(binding, width)
   return mode_col .. " " .. key_col .. " " .. desc_col .. " " .. source_col
 end
 
+-- Expose for testing
+M._format_row = format_row
+
 --- Render the buffer contents
 local function render()
   if not state.buf or not vim.api.nvim_buf_is_valid(state.buf) then return end
