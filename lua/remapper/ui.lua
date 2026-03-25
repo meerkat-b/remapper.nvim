@@ -103,9 +103,14 @@ local function render()
   local highlights = {}
 
   -- Line 1: Filter bar
-  local filter_prefix = " Filter: "
-  local cursor_char = state.mode == "insert" and "|" or ""
-  table.insert(lines, filter_prefix .. state.filter_text .. cursor_char)
+  local filter_prefix = " / "
+  local filter_display = state.filter_text
+  if state.mode == "insert" then
+    filter_display = filter_display .. "|"
+  elseif state.filter_text == "" then
+    filter_display = "type / to filter"
+  end
+  table.insert(lines, filter_prefix .. filter_display)
   table.insert(highlights, { line = 0, col = 0, end_col = #filter_prefix, hl = "RemapperFilter" })
 
   -- Line 2: Column headers
@@ -138,9 +143,9 @@ local function render()
   local status_left = " " .. #state.filtered .. " of " .. #state.bindings .. " keybindings"
   local status_right
   if state.mode == "insert" then
-    status_right = "<Esc> navigate  "
+    status_right = "<Esc> back  <BS> delete  "
   else
-    status_right = "<CR> remap  <Tab> preview  <Esc> close  u undo  "
+    status_right = "/ filter  <CR> remap  <Tab> preview  <Esc> close  u undo  "
   end
   local pad = width - #status_left - #status_right
   local status = status_left .. string.rep(" ", math.max(1, pad)) .. status_right
@@ -216,7 +221,7 @@ local function setup_keymaps()
   local buf = state.buf
   local opts = { noremap = true, silent = true, buffer = buf }
 
-  -- Insert mode: catch all printable characters for filtering
+  -- Catch all printable characters: filter input in insert mode, ignored in normal
   for i = 32, 126 do
     local char = string.char(i)
     vim.keymap.set("n", char, function()
@@ -225,23 +230,17 @@ local function setup_keymaps()
         apply_filter()
         render()
       elseif char == "j" then
-        -- Navigate down, wrap to filter bar past last entry
         if state.cursor_row < #state.filtered then
           state.cursor_row = state.cursor_row + 1
-        elseif state.cursor_row == #state.filtered then
-          state.cursor_row = 0
-          state.mode = "insert"
+          render()
         end
-        render()
       elseif char == "k" then
-        -- Navigate up
         if state.cursor_row > 1 then
           state.cursor_row = state.cursor_row - 1
-        elseif state.cursor_row == 1 then
-          -- Wrap to filter bar -- enter insert mode
-          state.cursor_row = 0
-          state.mode = "insert"
+          render()
         end
+      elseif char == "/" then
+        state.mode = "insert"
         render()
       elseif char == "u" then
         local ok = remap.undo()
@@ -253,16 +252,11 @@ local function setup_keymaps()
         else
           vim.notify("Nothing to undo", vim.log.levels.WARN)
         end
-      elseif char == "I" then
-        if state.cursor_row == 0 then
-          state.mode = "insert"
-          render()
-        end
       end
     end, opts)
   end
 
-  -- Backspace in insert mode
+  -- Backspace: delete filter char in insert mode
   vim.keymap.set("n", "<BS>", function()
     if state.mode == "insert" and #state.filter_text > 0 then
       state.filter_text = state.filter_text:sub(1, -2)
@@ -271,11 +265,11 @@ local function setup_keymaps()
     end
   end, opts)
 
-  -- Escape: insert -> normal, normal -> close
+  -- Escape: insert -> normal (back to list), normal -> close
   vim.keymap.set("n", "<Esc>", function()
     if state.mode == "insert" then
       state.mode = "normal"
-      if state.cursor_row == 0 then
+      if state.cursor_row < 1 then
         state.cursor_row = 1
       end
       render()
@@ -284,16 +278,11 @@ local function setup_keymaps()
     end
   end, opts)
 
-  -- Enter
+  -- Enter: remap selected binding, or confirm filter and return to list
   vim.keymap.set("n", "<CR>", function()
     if state.mode == "insert" then
-      -- Exit insert mode and go to first result
       state.mode = "normal"
-      state.cursor_row = 1
-      render()
-    elseif state.cursor_row == 0 then
-      -- On filter bar in normal mode: enter insert mode
-      state.mode = "insert"
+      state.cursor_row = math.max(1, math.min(state.cursor_row, #state.filtered))
       render()
     else
       do_remap()
@@ -315,27 +304,17 @@ local function setup_keymaps()
     end
   end, opts)
 
-  -- Arrow keys for navigation in both modes
+  -- Arrow keys
   vim.keymap.set("n", "<Down>", function()
     if state.cursor_row < #state.filtered then
       state.cursor_row = state.cursor_row + 1
-      if state.mode == "insert" then
-        state.mode = "normal"
-      end
-    elseif state.cursor_row == #state.filtered then
-      state.cursor_row = 0
-      state.mode = "insert"
+      render()
     end
-    render()
   end, opts)
 
   vim.keymap.set("n", "<Up>", function()
     if state.cursor_row > 1 then
       state.cursor_row = state.cursor_row - 1
-      render()
-    elseif state.cursor_row == 1 then
-      state.cursor_row = 0
-      state.mode = "insert"
       render()
     end
   end, opts)
@@ -355,7 +334,7 @@ function M.open()
   state.filtered = vim.deepcopy(state.bindings)
   state.filter_text = ""
   state.cursor_row = 1
-  state.mode = config.values.filter_on_open and "insert" or "normal"
+  state.mode = "normal"
 
   -- Calculate window dimensions
   local editor_width = vim.o.columns

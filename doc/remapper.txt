@@ -47,14 +47,17 @@ Manual setup: >lua
 
 Open the remapper with `:Remapper` or your configured keybinding.
 
-The floating window opens in insert mode — start typing to filter keybindings.
-Press <Esc> to switch to normal mode for navigation.
+The floating window opens with the binding list focused. Navigate with j/k,
+press / to filter, and <CR> to remap.
 
 To remap a binding:
-1. Navigate to the binding with j/k
+1. Navigate to the binding with j/k (or press / to filter first)
 2. Press <CR>
 3. Type the new key sequence in the prompt
 4. Confirm (or cancel with empty input)
+
+Remaps take effect immediately in the current session and are persisted
+to your config files on disk.
 
 ==============================================================================
 4. CONFIGURATION                                      *remapper-configuration*
@@ -64,24 +67,25 @@ To remap a binding:
     width = 0.8,            -- float width (0-1 = fraction of editor)
     height = 0.6,           -- float height (0-1 = fraction of editor)
     border = "rounded",     -- "rounded", "single", "double", "shadow", "none"
-    filter_on_open = true,  -- start in insert mode (filter bar focused)
+    filter_on_open = false, -- reserved for future use
   })
 <
 
 ==============================================================================
 5. KEY BINDINGS                                        *remapper-keybindings*
 
-Insert mode (filter bar):~
-  Any character        Append to filter
-  <BS>                 Delete last filter character
-  <Esc>                Switch to normal mode
-
 Normal mode:~
   j / k                Navigate binding list
-  <CR>                 Remap selected binding (or enter insert on filter bar)
-  I                    Enter insert mode (when on filter bar)
+  /                    Enter filter mode
+  <CR>                 Remap selected binding
   <Tab>                Show binding details
   u                    Undo last remap
   <Esc>                Close the floating buffer
+
+Filter mode (after pressing /):~
+  Any character        Append to filter
+  <BS>                 Delete last filter character
+  <CR>                 Confirm filter and return to list
+  <Esc>                Return to normal mode
 
 vim:tw=78:ts=8:ft=help:norl:
